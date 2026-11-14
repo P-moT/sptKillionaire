@@ -1,0 +1,75 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Client-only mod: this project is the BepInEx plugin. There is no SPT server component. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <RootNamespace>Killionaire</RootNamespace>
+    <AssemblyName>Killionaire</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.1.0</Version>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Game install the plugin compiles against. Override with -p:SptClientPath=... -->
+    <SptClientPath Condition="'$(SptClientPath)' == ''">C:\SPT\SPT 4.1.6</SptClientPath>
+    <ManagedPath>$(SptClientPath)\EscapeFromTarkov_Data\Managed</ManagedPath>
+  </PropertyGroup>
+
+  <!-- Badges and voiceovers are packaged from here but are not compiled or committed (see .gitignore) -->
+  <ItemGroup>
+    <None Remove="assets\**" />
+    <Compile Remove="assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(ManagedPath)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Comfort" HintPath="$(ManagedPath)\Comfort.dll" Private="false" />
+    <Reference Include="Comfort.Unity" HintPath="$(ManagedPath)\Comfort.Unity.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(ManagedPath)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(ManagedPath)\Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(ManagedPath)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedPath)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(ManagedPath)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(ManagedPath)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(ManagedPath)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(ManagedPath)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AudioModule" HintPath="$(ManagedPath)\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="$(ManagedPath)\UnityEngine.UnityWebRequestModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule" HintPath="$(ManagedPath)\UnityEngine.UnityWebRequestAudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedPath)\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(SptClientPath)\BepInEx\core\BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(SptClientPath)\BepInEx\core\0Harmony.dll" Private="false" />
+    <Reference Include="spt-common" HintPath="$(SptClientPath)\BepInEx\plugins\spt\spt-common.dll" Private="false" />
+    <Reference Include="spt-reflection" HintPath="$(SptClientPath)\BepInEx\plugins\spt\spt-reflection.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- Release builds also produce dist\Killionaire-<Version>.zip, laid out to be extracted straight into the game folder.
+       Badges and voiceovers are copied from assets\ next to the plugin; -p:IncludeAssets=false builds a package without them. -->
+  <Target Name="PackageRelease" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <PackageStaging>$(BaseIntermediateOutputPath)package\</PackageStaging>
+      <PackagePluginFolder>$(PackageStaging)BepInEx\plugins\$(AssemblyName)\</PackagePluginFolder>
+    </PropertyGroup>
+    <!-- Only badges and voice lines a medal in Medals.cs names (as "File_Name" in quotes) are packaged; the rest stays behind -->
+    <PropertyGroup>
+      <MedalsSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Medals.cs').ToLowerInvariant())</MedalsSource>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssetCandidate Include="assets\badges\**\*.png" Kind="badges" />
+      <AssetCandidate Include="assets\voice\**\*.ogg;assets\voice\**\*.wav;assets\voice\**\*.mp3" Kind="voice" />
+      <AssetCandidate Key="&quot;$([System.String]::Copy('%(Filename)').ToLowerInvariant())&quot;" />
+      <PackagedAsset Include="@(AssetCandidate)" Condition="$(MedalsSource.Contains('%(Key)'))" />
+      <SkippedAsset Include="@(AssetCandidate)" Exclude="@(PackagedAsset)" />
+      <!-- The medal sound plays for every medal, so all of it ships -->
+      <PackagedAsset Include="assets\sfx\**\*.ogg;assets\sfx\**\*.wav;assets\sfx\**\*.mp3" Kind="sfx" />
+    </ItemGroup>
+    <Message Importance="high" Text="Packaging @(PackagedAsset->Count()) asset(s), skipping @(SkippedAsset->Count()) unused: @(SkippedAsset->'%(Filename)', ', ')" />
+    <RemoveDir Directories="$(PackageStaging)" />
+    <Copy SourceFiles="$(OutputPath)$(AssemblyName).dll;$(MSBuildProjectDirectory)\LICENSE" DestinationFolder="$(PackagePluginFolder)" />
+    <Copy SourceFiles="@(PackagedAsset)" DestinationFolder="$(PackagePluginFolder)%(Kind)\%(RecursiveDir)" Condition="'$(IncludeAssets)' != 'false'" />
+    <MakeDir Directories="$(MSBuildProjectDirectory)\dist" />
+    <ZipDirectory SourceDirectory="$(PackageStaging)" DestinationFile="$(MSBuildProjectDirectory)\dist\$(AssemblyName)-$(Version).zip" Overwrite="true" />
+  </Target>
+
+</Project>

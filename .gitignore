@@ -1,0 +1,63 @@
+# --- Build output -----------------------------------------------------------
+bin/
+obj/
+dist/
+*.zip
+*.dll
+*.pdb
+*.deps.json
+build_output.md
+msbuild.binlog
+*.binlog
+
+# --- Media assets (badge icons, voiceovers) ---------------------------------
+# These live on disk for the Release build to package, but are never committed.
+# assets/README.md is the only tracked file in assets/; it documents what goes there.
+assets/*
+!assets/README.md
+
+# Media files anywhere else in the repo, so a stray copy can't be committed
+*.png
+*.jpg
+*.jpeg
+*.tga
+*.dds
+*.ogg
+*.wav
+*.mp3
+*.flac
+*.bundle
+
+# Source/project files from art and audio tools
+*.psd
+*.kra
+*.xcf
+*.ase
+*.aseprite
+*.aup
+*.aup3
+*.als
+*.blend
+*.blend1
+
+# --- Editor / IDE ------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+*~
+
+# --- OS and scratch ----------------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+*.bak
+*.tmp
+scratch/
+notes/
+
+# ComfyUI voice generation project (renders, workflows, scratch)
+voicegen/
