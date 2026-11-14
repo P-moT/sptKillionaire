@@ -57,7 +57,7 @@ The game install it compiles against defaults to `C:\SPT\SPT 4.1.6`. Override it
 
 Badge icons and voiceovers go in `assets/`. That folder is git-ignored, so they are packaged but never committed. See [assets/README.md](assets/README.md).
 
-## License
+## License + Attribution
 
 GPL-3.0-only. See [LICENSE](LICENSE).
 
