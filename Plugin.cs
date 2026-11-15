@@ -8,7 +8,7 @@ using BepInEx.Logging;
 
 namespace Killionaire;
 
-[BepInPlugin("com.pmot.killionaire", "Killionaire", "0.1.0")]
+[BepInPlugin("com.pmot.killionaire", "Killionaire", "0.2.0")]
 [BepInDependency("com.SPT.core", "4.1.0")]
 public class Plugin : BaseUnityPlugin
 {
@@ -28,9 +28,13 @@ public class Plugin : BaseUnityPlugin
     internal static ConfigEntry<float> TextSize;
     internal static ConfigEntry<bool> VoiceEnabled;
     internal static ConfigEntry<float> VoiceVolume;
+    internal static ConfigEntry<VoicePack> AnnouncerPack;
     internal static ConfigEntry<bool> SfxEnabled;
     internal static ConfigEntry<float> SfxVolume;
     internal static ConfigEntry<KeyboardShortcut> PreviewKey;
+    internal static ConfigEntry<bool> ReportEnabled;
+    internal static ConfigEntry<bool> CareerTabEnabled;
+    internal static ConfigEntry<bool> LogUiLayout;
 
     private int _previewIndex;
 
@@ -60,17 +64,38 @@ public class Plugin : BaseUnityPlugin
         VoiceEnabled = Config.Bind("4. Announcer", "Enabled", true, "Read medals out loud. Applies immediately");
         VoiceVolume = Config.Bind("4. Announcer", "Volume", 0.8f,
             new ConfigDescription("Announcer volume. Applies immediately", new AcceptableValueRange<float>(0f, 1f)));
+        AnnouncerPack = Config.Bind("4. Announcer", "VoicePack", VoicePack.Halo,
+            "Which announcer reads the medals. Medals the Unreal pack has no line for are silent with it. Applies immediately");
         SfxEnabled = Config.Bind("4. Announcer", "SoundEnabled", true, "Play the medal sound effect with every medal, voiced or not. Applies immediately");
         SfxVolume = Config.Bind("4. Announcer", "SoundVolume", 0.6f,
             new ConfigDescription("Medal sound effect volume. Applies immediately", new AcceptableValueRange<float>(0f, 1f)));
         PreviewKey = Config.Bind("5. Testing", "PreviewKey", KeyboardShortcut.Empty,
             "Shows the next multi-kill medal, for placing the row without killing anything. Voice lines play once a raid has loaded");
+        LogUiLayout = Config.Bind("5. Testing", "LogUiLayout", false,
+            "Writes the layout of the game screens Killionaire adds to into the BepInEx log, once per session. For lining things up when the game's UI changes");
+        ReportEnabled = Config.Bind("6. Career", "AfterActionReport", true,
+            "After a raid that earned medals, show them on a screen of their own between the kill list and the statistics. Applies to the next raid");
+        CareerTabEnabled = Config.Bind("6. Career", "MedalsTab", true,
+            "Add a MEDALS tab to the character screen with every medal you've earned and a log of past raids. Applies the next time the character screen opens");
 
         StartCoroutine(MedalLibrary.LoadBadges(BadgeFolder));
 
         new KillPatch().Enable();
         new RaidStartPatch().Enable();
         new RaidEndPatch().Enable();
+        new AfterActionReportPatch().Enable();
+        new KillListShowPatch().Enable();
+        new KillListEscapePatch().Enable();
+        try
+        {
+            new KillListBackPatch().Enable();
+        }
+        catch (System.Exception e)
+        {
+            Log.LogWarning($"BACK on the after-action report will go to the previous screen: {e.Message}");
+        }
+        new CharacterScreenShowPatch().Enable();
+        new CharacterScreenClosePatch().Enable();
     }
 
     private void Update()

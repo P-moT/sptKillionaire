@@ -7,7 +7,7 @@
     <AssemblyName>Killionaire</AssemblyName>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -27,6 +27,9 @@
     <Reference Include="Comfort" HintPath="$(ManagedPath)\Comfort.dll" Private="false" />
     <Reference Include="Comfort.Unity" HintPath="$(ManagedPath)\Comfort.Unity.dll" Private="false" />
     <Reference Include="Newtonsoft.Json" HintPath="$(ManagedPath)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="Sirenix.Serialization" HintPath="$(ManagedPath)\Sirenix.Serialization.dll" Private="false" />
+    <Reference Include="Sirenix.Utilities" HintPath="$(ManagedPath)\Sirenix.Utilities.dll" Private="false" />
+    <Reference Include="Sirenix.OdinInspector.Attributes" HintPath="$(ManagedPath)\Sirenix.OdinInspector.Attributes.dll" Private="false" />
     <Reference Include="Unity.TextMeshPro" HintPath="$(ManagedPath)\Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(ManagedPath)\UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedPath)\UnityEngine.CoreModule.dll" Private="false" />
@@ -51,14 +54,15 @@
       <PackageStaging>$(BaseIntermediateOutputPath)package\</PackageStaging>
       <PackagePluginFolder>$(PackageStaging)BepInEx\plugins\$(AssemblyName)\</PackagePluginFolder>
     </PropertyGroup>
-    <!-- Only badges and voice lines a medal in Medals.cs names (as "File_Name" in quotes) are packaged; the rest stays behind -->
+    <!-- Only badges and voice lines a medal in Medals.cs names (as "File_Name" in quotes) are packaged; the rest stays behind.
+         An Unreal line (unreal_File_Name) goes with the Halo line it stands in for -->
     <PropertyGroup>
       <MedalsSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Medals.cs').ToLowerInvariant())</MedalsSource>
     </PropertyGroup>
     <ItemGroup>
       <AssetCandidate Include="assets\badges\**\*.png" Kind="badges" />
       <AssetCandidate Include="assets\voice\**\*.ogg;assets\voice\**\*.wav;assets\voice\**\*.mp3" Kind="voice" />
-      <AssetCandidate Key="&quot;$([System.String]::Copy('%(Filename)').ToLowerInvariant())&quot;" />
+      <AssetCandidate Key="&quot;$([System.Text.RegularExpressions.Regex]::Replace($([System.String]::Copy('%(Filename)').ToLowerInvariant()), '^unreal_', ''))&quot;" />
       <PackagedAsset Include="@(AssetCandidate)" Condition="$(MedalsSource.Contains('%(Key)'))" />
       <SkippedAsset Include="@(AssetCandidate)" Exclude="@(PackagedAsset)" />
       <!-- The medal sound plays for every medal, so all of it ships -->

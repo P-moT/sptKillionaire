@@ -1,9 +1,7 @@
 // Killionaire - Copyright (C) 2026 P_moT
 // SPDX-License-Identifier: GPL-3.0-only
 
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -64,8 +62,6 @@ internal class MedalHud : MonoBehaviour
     private AudioSource _sfx;
     private float _lastStingAt = float.NegativeInfinity;
     private float _nextLineAt;
-    private TMP_FontAsset _font;
-    private bool _fontSearched;
 
     private class Shown
     {
@@ -164,7 +160,7 @@ internal class MedalHud : MonoBehaviour
 
     private void ShowText(Medal medal)
     {
-        if (!Plugin.TextEnabled.Value || FindFont() == null)
+        if (!Plugin.TextEnabled.Value || UiKit.BoldFont == null)
         {
             return;
         }
@@ -172,7 +168,7 @@ internal class MedalHud : MonoBehaviour
         var rect = NewChild(medal.Name + " text");
         rect.sizeDelta = new Vector2(1600f, Plugin.TextSize.Value * 1.5f);
         var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = _font;
+        text.font = UiKit.BoldFont;
         text.text = medal.Name + "!";
         text.fontSize = Plugin.TextSize.Value;
         text.fontStyle = FontStyles.Bold;
@@ -215,49 +211,10 @@ internal class MedalHud : MonoBehaviour
         }
     }
 
-    // The game's own font if it can be found, so the text looks like part of the HUD
-    private TMP_FontAsset FindFont()
-    {
-        if (_font != null || _fontSearched)
-        {
-            return _font;
-        }
-        _fontSearched = true;
-
-        TMP_FontAsset[] fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
-        _font = fonts.Where(font => font.name.IndexOf("bender", StringComparison.OrdinalIgnoreCase) >= 0)
-                    .OrderByDescending(font => font.name.IndexOf("bold", StringComparison.OrdinalIgnoreCase) >= 0)
-                    .FirstOrDefault()
-                ?? DefaultFont()
-                ?? fonts.FirstOrDefault();
-
-        if (_font == null)
-        {
-            Plugin.Log.LogWarning("No font found for the medal text, only badges will show");
-        }
-        else
-        {
-            Plugin.Log.LogInfo($"Medal text font: {_font.name} (available: {string.Join(", ", fonts.Select(font => font.name).Distinct())})");
-        }
-        return _font;
-    }
-
-    private static TMP_FontAsset DefaultFont()
-    {
-        try
-        {
-            TMP_FontAsset font = TMP_Settings.defaultFontAsset;
-            return font != null ? font : null;
-        }
-        catch (Exception)
-        {
-            return null; // The game may not ship TextMeshPro's settings asset
-        }
-    }
-
     private void Announce(Medal medal)
     {
-        if (medal.Voice == null || !Plugin.VoiceEnabled.Value)
+        // A line the chosen pack doesn't have is silent, and isn't queued where it could replace one that will play
+        if (!Plugin.VoiceEnabled.Value || MedalLibrary.Voice(medal.VoiceIn(Plugin.AnnouncerPack.Value)) == null)
         {
             return;
         }
@@ -391,7 +348,7 @@ internal class MedalHud : MonoBehaviour
 
         Medal medal = _lines[0];
         _lines.RemoveAt(0);
-        AudioClip clip = MedalLibrary.Voice(medal.Voice);
+        AudioClip clip = MedalLibrary.Voice(medal.VoiceIn(Plugin.AnnouncerPack.Value)); // The pack may have changed since it was queued
         if (clip == null)
         {
             return;

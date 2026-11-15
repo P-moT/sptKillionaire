@@ -4,45 +4,53 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using BepInEx;
+using EFT;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 namespace Killionaire;
 
 // Lifetime medal counts per SPT profile, kept in BepInEx\config so updating or reinstalling the plugin folder never
 // touches them. Medals are tallied in memory during a raid and written once when it ends; a raid the game crashes out of
-// isn't recorded
+// isn't recorded.
+// Schema 1 throughout: 0.2 only added fields (the raid log), which 0.1 keeps untouched through its extension data
 internal static class MedalStats
 {
     private const int Schema = 1;
+    private const int RaidLogLimit = 500; // Oldest raids drop off the log; the totals still count them
 
     private static readonly string FilePath = Path.Combine(BepInEx.Paths.ConfigPath, "Killionaire.stats.json");
 
     private static StatsFile _file;
     private static string _profileId;
+    private static string[] _linkedProfileIds = Array.Empty<string>(); // The player's PMC and scav, whichever this raid is
     private static string _nickname;
+    private static string _location;
+    private static bool _scav;
+    private static float _raidStartedAt;
     private static readonly Dictionary<string, int> RaidMedals = new();
     private static int _raidKills;
     private static int _raidBestChain;
 
-    // Whatever this raid earned, for the end-of-raid summary
-    internal static IReadOnlyDictionary<string, int> ThisRaid => RaidMedals;
+    // The raid that just ended, for the after-action report. Cleared when the next raid starts
+    internal static RaidReport LastReport { get; private set; }
 
-    internal static ProfileStats Lifetime(string profileId)
-    {
-        Load();
-        return profileId != null && _file.Profiles.TryGetValue(profileId, out ProfileStats stats) ? stats : null;
-    }
-
-    internal static void BeginRaid(string profileId, string nickname)
+    internal static void BeginRaid(string profileId, string nickname, string location, bool scav, IEnumerable<string> linkedProfileIds)
     {
         Load();
         _profileId = profileId;
+        _linkedProfileIds = linkedProfileIds.Where(id => id != null).Append(profileId).Distinct().ToArray();
         _nickname = nickname;
+        _location = location;
+        _scav = scav;
+        _raidStartedAt = Time.realtimeSinceStartup;
         RaidMedals.Clear();
         _raidKills = 0;
         _raidBestChain = 0;
+        LastReport = null;
     }
 
     internal static void Kill(int chain)
@@ -62,7 +70,7 @@ internal static class MedalStats
         RaidMedals[medal.Badge] = count + 1;
     }
 
-    internal static void FinishRaid()
+    internal static void FinishRaid(ExitStatus status)
     {
         if (_profileId == null)
         {
@@ -74,6 +82,30 @@ internal static class MedalStats
             stats = new ProfileStats { FirstRaid = DateTime.UtcNow };
             _file.Profiles[_profileId] = stats;
         }
+
+        // Judged against the PMC and scav together, as the career page shows them, and before this raid is added
+        CareerSummary before = Career(_linkedProfileIds);
+        int seconds = Mathf.RoundToInt(Time.realtimeSinceStartup - _raidStartedAt);
+        var report = new RaidReport
+        {
+            ProfileId = _profileId,
+            Location = _location,
+            Scav = _scav,
+            Status = status,
+            Seconds = seconds,
+            Kills = _raidKills,
+            BestChain = _raidBestChain,
+            NewBestKills = before.Raids > 0 && _raidKills > before.BestRaidKills,
+            NewBestChain = before.Raids > 0 && _raidBestChain >= 2 && _raidBestChain > before.BestMultiKill,
+        };
+        foreach (Medal medal in Medals.All)
+        {
+            if (RaidMedals.TryGetValue(medal.Badge, out int count))
+            {
+                report.Medals.Add(new RaidReport.Entry(medal, count, !before.Medals.ContainsKey(medal.Badge)));
+            }
+        }
+
         stats.Nickname = _nickname;
         stats.Raids++;
         stats.Kills += _raidKills;
@@ -85,9 +117,59 @@ internal static class MedalStats
             stats.Medals.TryGetValue(earned.Key, out int total);
             stats.Medals[earned.Key] = total + earned.Value;
         }
+        stats.RaidLog.Add(new RaidRecord
+        {
+            Time = DateTime.UtcNow,
+            Location = _location,
+            Side = _scav ? "scav" : "pmc",
+            Result = status.ToString(),
+            Seconds = seconds,
+            Kills = _raidKills,
+            BestMultiKill = _raidBestChain,
+            Medals = new Dictionary<string, int>(RaidMedals),
+        });
+        if (stats.RaidLog.Count > RaidLogLimit)
+        {
+            stats.RaidLog.RemoveRange(0, stats.RaidLog.Count - RaidLogLimit);
+        }
 
         Save();
+        CareerSummary after = Career(_linkedProfileIds);
+        report.LifetimeRaids = after.Raids;
+        report.LifetimeMedals = after.MedalCount;
+        report.LifetimeKinds = after.Medals.Count;
+        LastReport = report;
         _profileId = null;
+    }
+
+    // Everything recorded for these profiles added together, which is how the PMC and its scav are shown
+    internal static CareerSummary Career(IEnumerable<string> profileIds)
+    {
+        Load();
+        var career = new CareerSummary();
+        foreach (string id in profileIds.Where(id => id != null).Distinct())
+        {
+            if (!_file.Profiles.TryGetValue(id, out ProfileStats stats))
+            {
+                continue;
+            }
+            career.Raids += stats.Raids;
+            career.Kills += stats.Kills;
+            career.BestRaidKills = Math.Max(career.BestRaidKills, stats.BestRaidKills);
+            career.BestMultiKill = Math.Max(career.BestMultiKill, stats.BestMultiKill);
+            if (stats.Raids > 0 && (career.FirstRaid == null || stats.FirstRaid < career.FirstRaid))
+            {
+                career.FirstRaid = stats.FirstRaid;
+            }
+            foreach (KeyValuePair<string, int> medal in stats.Medals.Where(medal => medal.Value > 0))
+            {
+                career.Medals.TryGetValue(medal.Key, out int total);
+                career.Medals[medal.Key] = total + medal.Value;
+            }
+            career.RaidLog.AddRange(stats.RaidLog);
+        }
+        career.RaidLog.Sort((a, b) => b.Time.CompareTo(a.Time));
+        return career;
     }
 
     private static void Load()
@@ -124,6 +206,12 @@ internal static class MedalStats
         foreach (ProfileStats stats in _file.Profiles.Values)
         {
             stats.Medals ??= new Dictionary<string, int>();
+            stats.RaidLog ??= new List<RaidRecord>();
+            stats.RaidLog.RemoveAll(record => record == null);
+            foreach (RaidRecord record in stats.RaidLog)
+            {
+                record.Medals ??= new Dictionary<string, int>();
+            }
         }
         if (_file.Schema > Schema)
         {
@@ -179,6 +267,68 @@ internal static class MedalStats
         [JsonProperty("lastRaid")] public DateTime LastRaid;
         // Keyed by the medal's badge name (Medals.cs), which must therefore never be renamed
         [JsonProperty("medals")] public Dictionary<string, int> Medals = new();
+        // Added in 0.2, oldest first; raids before that are only in the totals above
+        [JsonProperty("raidLog")] public List<RaidRecord> RaidLog = new();
         [JsonExtensionData] public IDictionary<string, JToken> Unknown;
+    }
+
+    internal class RaidRecord
+    {
+        [JsonProperty("time")] public DateTime Time; // UTC, when the raid ended
+        [JsonProperty("location")] public string Location; // The game's location id, such as bigmap
+        [JsonProperty("side")] public string Side; // pmc or scav
+        [JsonProperty("result")] public string Result; // The game's ExitStatus name
+        [JsonProperty("seconds")] public int Seconds;
+        [JsonProperty("kills")] public int Kills;
+        [JsonProperty("bestMultiKill")] public int BestMultiKill;
+        [JsonProperty("medals")] public Dictionary<string, int> Medals = new();
+        [JsonExtensionData] public IDictionary<string, JToken> Unknown;
+    }
+}
+
+internal sealed class CareerSummary
+{
+    internal int Raids;
+    internal int Kills;
+    internal int BestRaidKills;
+    internal int BestMultiKill;
+    internal DateTime? FirstRaid;
+    internal readonly Dictionary<string, int> Medals = new(); // Only medals earned at least once
+    internal readonly List<MedalStats.RaidRecord> RaidLog = new(); // Newest first
+
+    internal int MedalCount => Medals.Values.Sum();
+}
+
+// One raid's medals and how they compare with everything before it
+internal sealed class RaidReport
+{
+    internal string ProfileId;
+    internal string Location;
+    internal bool Scav;
+    internal ExitStatus Status;
+    internal int Seconds;
+    internal int Kills;
+    internal int BestChain;
+    internal bool NewBestKills;
+    internal bool NewBestChain;
+    internal int LifetimeRaids;
+    internal int LifetimeMedals;
+    internal int LifetimeKinds; // Different medals earned at least once
+    internal readonly List<Entry> Medals = new(); // In Medals.All order
+
+    internal int MedalCount => Medals.Sum(entry => entry.Count);
+
+    internal sealed class Entry
+    {
+        internal readonly Medal Medal;
+        internal readonly int Count;
+        internal readonly bool FirstEver;
+
+        internal Entry(Medal medal, int count, bool firstEver)
+        {
+            Medal = medal;
+            Count = count;
+            FirstEver = firstEver;
+        }
     }
 }

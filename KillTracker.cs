@@ -7,6 +7,7 @@ using EFT;
 using EFT.Ballistics;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
+using SPT.Reflection.Utils;
 using UnityEngine;
 
 namespace Killionaire;
@@ -19,6 +20,7 @@ internal static class KillTracker
     private const int ExterminationMinimum = 3; // PMC squad members the player must have killed for a wipe to count
     private const int KilljoyMinimum = 3; // Kills the victim must have made this raid
     private const int PerfectionKills = 15;
+    private const float SniperKillDistance = 100f; // Metres from the player to the victim for a Sniper Kill
     private const float BehindDot = -0.3f; // How far behind the victim the killer must be for Assassin
     private const float FifteenMinutes = 15f * 60f;
     private const float FiveMinutes = 5f * 60f;
@@ -83,8 +85,23 @@ internal static class KillTracker
         _health.HealthChangedEvent += OnHealthChanged;
         _player.OnPlayerDead += OnPlayerDead;
         _active = true;
-        MedalStats.BeginRaid(_player.ProfileId, _player.Profile.Nickname);
+        MedalStats.BeginRaid(_player.ProfileId, _player.Profile.Nickname, world.LocationId, _player.Side == EPlayerSide.Savage, LinkedProfileIds());
         Plugin.Log.LogInfo($"Raid started on {world.LocationId}");
+    }
+
+    // The player's PMC and scav profiles, so a medal first earned on one isn't new again on the other
+    private static IEnumerable<string> LinkedProfileIds()
+    {
+        try
+        {
+            var session = ClientAppUtils.GetMainApp()?.GetClientBackEndSession();
+            return session == null ? new string[0] : new[] { session.Profile?.Id, session.ProfileOfPet?.Id };
+        }
+        catch (System.Exception e)
+        {
+            Plugin.Log.LogWarning($"Could not look up the player's other profile: {e.Message}");
+            return new string[0];
+        }
     }
 
     // ExitStatus is the game's: Survived, Killed, Left, Runner, MissingInAction or Transit
@@ -100,7 +117,7 @@ internal static class KillTracker
             Award(Medals.Perfection);
         }
         Award(Medals.GameOver);
-        MedalStats.FinishRaid();
+        MedalStats.FinishRaid(status);
         EndRaid();
     }
 
@@ -172,7 +189,8 @@ internal static class KillTracker
         _lastKillTime = now;
         MedalStats.Kill(_chain);
         string since = float.IsInfinity(gap) ? "first kill" : $"{gap:F1}s after the last, chain {_chain}";
-        Plugin.Log.LogInfo($"Kill #{_kills}: {role} {victim.Profile.Nickname}, {lethalDamageType}, weapon class {(damageInfo.Weapon as Weapon)?.WeapClass ?? "none"}, {since}");
+        float distance = Vector3.Distance(_player.Position, victim.Position);
+        Plugin.Log.LogInfo($"Kill #{_kills}: {role} {victim.Profile.Nickname}, {lethalDamageType}, weapon class {(damageInfo.Weapon as Weapon)?.WeapClass ?? "none"}, {distance:F0} m, {since}");
         if (_chain >= 2)
         {
             Award(Medals.MultiKills[Mathf.Min(_chain - 2, Medals.MultiKills.Length - 1)]);
@@ -197,7 +215,10 @@ internal static class KillTracker
         }
         else if (weaponClass == "sniperRifle" || weaponClass == "marksmanRifle")
         {
-            Award(Medals.SniperKill);
+            if (distance >= SniperKillDistance)
+            {
+                Award(Medals.SniperKill);
+            }
             WeaponSpree(ref _sniperKills, Medals.SniperSprees);
         }
         else if (weaponClass == "shotgun")
