@@ -15,7 +15,7 @@ using UnityEngine.UI;
 
 namespace Killionaire;
 
-// A MEDALS tab in the character screen, second from the left: every medal ever earned, and a log of past raids.
+// A MEDALS tab at the end of the character screen's tabs: every medal ever earned, and a log of past raids.
 // The tab is a copy of the Achievements tab so it looks and behaves like the game's own. The game keys its tabs by an
 // enum this can't extend, so the copy is spliced into the screen's tab group each time the screen opens, and taken back
 // out before the game works out which tab to reopen on
@@ -56,14 +56,8 @@ internal static class CareerTab
         state.Tab.gameObject.SetActive(true);
         state.Tab.Init(new CareerController(state.Page, () => ProfileIds(session)));
         state.Tab.UpdateVisual(false);
-        // Right after the leftmost tab, matching where it's drawn: the group stacks its tabs in this order, so each one
-        // sits behind the one to its left
-        List<Tab> tabs = group._tabs.ToList();
-        Tab leftmost = tabs.Where(other => other != null)
-            .OrderBy(other => ((RectTransform)other.transform).anchoredPosition.x)
-            .FirstOrDefault();
-        tabs.Insert(leftmost != null ? tabs.IndexOf(leftmost) + 1 : 0, state.Tab);
-        group._tabs = tabs.ToArray();
+        // Last, as it's the furthest right: the group stacks its tabs so each one sits behind the one to its left
+        group._tabs = group._tabs.Append(state.Tab).ToArray();
         state.Tab.OnSelectionChanged += group.SelectionChangedHandler;
         state.Group = group;
     }
@@ -169,29 +163,20 @@ internal static class CareerTab
         }
     }
 
-    // Second from the left, whatever else is in the row: one step right of the leftmost tab, with every tab right of
-    // it, the game's and other mods', moved one step further along. Done once, when the copy is made. Hidden tabs move
-    // too: Prestige is switched on and off after this runs
+    // One step past the last tab in the row, hidden ones included: Prestige is switched on and off after this runs
     private static void PlaceTab(Tab tab)
     {
-        Transform parent = tab.transform.parent;
-        List<RectTransform> others = RowTabs(parent, tab).Select(other => (RectTransform)other.transform).ToList();
+        List<RectTransform> others = RowTabs(tab.transform.parent, tab).Select(other => (RectTransform)other.transform).ToList();
         if (others.Count == 0)
         {
             return;
         }
-        var rect = (RectTransform)tab.transform;
-        RectTransform first = others[0];
         float step = others.Zip(others.Skip(1), (a, b) => b.anchoredPosition.x - a.anchoredPosition.x)
             .Where(gap => gap > 1f)
-            .DefaultIfEmpty(first.rect.width)
+            .DefaultIfEmpty(others[0].rect.width)
             .Min();
-        foreach (RectTransform other in others.Skip(1))
-        {
-            other.anchoredPosition += new Vector2(step, 0f);
-        }
-        rect.anchoredPosition = first.anchoredPosition + new Vector2(step, 0f);
-        Plugin.Log.LogInfo($"MEDALS tab placed second of {others.Count + 1}, after {first.name}, {step:0} px along");
+        var rect = (RectTransform)tab.transform;
+        rect.anchoredPosition = others[others.Count - 1].anchoredPosition + new Vector2(step, 0f);
     }
 
     // Every tab in the row apart from this one, left to right

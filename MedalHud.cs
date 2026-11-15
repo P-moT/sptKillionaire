@@ -169,7 +169,7 @@ internal class MedalHud : MonoBehaviour
         rect.sizeDelta = new Vector2(1600f, Plugin.TextSize.Value * 1.5f);
         var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
         text.font = UiKit.BoldFont;
-        text.text = medal.Name + "!";
+        text.text = UnrealNames.Shown(medal, Plugin.AnnouncerPack.Value) + "!"; // Read as the chosen announcer says it
         text.fontSize = Plugin.TextSize.Value;
         text.fontStyle = FontStyles.Bold;
         text.alignment = TextAlignmentOptions.Center;

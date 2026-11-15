@@ -27,7 +27,7 @@ Every NPC kill counts. Sprees and counts reset each raid.
 
 The announcer also calls out 15 and 5 minutes remaining, suicides (your own grenade or a fall), and game over at the end of every raid.
 
-`VoicePack` in F12 switches the announcer between Halo and Unreal. The Unreal pack covers the multi-kills, the sprees, Killjoy, Perfection, suicides and game over; its Killionaire line also plays for Killtastrophe and Killpocalypse. Everything else is silent with it.
+`VoicePack` in F12 switches the announcer between Halo and Unreal. The Unreal pack covers the multi-kills, the sprees, Killjoy, Perfection, suicides and game over; its Killionaire line also plays for Killtastrophe and Killpocalypse. Everything else is silent with it. With it, the text under the badges in raid uses the Unreal names (Multi Kill, Mega Kill, Dominating, Godlike…); the report and the MEDALS tab keep the medals' own names.
 
 `PreviewKey` in F12 shows medals on demand, so you can place the row without killing anything.
 
@@ -41,7 +41,7 @@ After a raid that earned medals, an extra screen appears between the kill list a
 
 ## MEDALS tab
 
-The character screen gets a MEDALS tab, second from the left beside Overall, outside of raids. Other tabs, including ones other mods add, move one step right to make room. It shows your career totals, every medal in the game with how many times you've earned it (ones you haven't are shown dimmed), and a log of past raids with the medals each one earned. Point at a medal to see how it's earned. Your PMC and scav are counted together. The raid log starts with 0.2 and keeps the last 500 raids per profile (the tab shows the latest 10); raids from 0.1 are in the totals but not the log. Turn it off with `MedalsTab` in F12.
+The character screen gets a MEDALS tab after its last tab, outside of raids. Another mod that adds a tab there can end up in the same spot. It shows your career totals, every medal in the game with how many times you've earned it (ones you haven't are shown dimmed), and a log of past raids with the medals each one earned. Point at a medal to see how it's earned. Your PMC and scav are counted together. The raid log starts with 0.2 and keeps the last 500 raids per profile (the tab shows the latest 10); raids from 0.1 are in the totals but not the log. Turn it off with `MedalsTab` in F12.
 
 If a game update moves things around, `LogUiLayout` in F12 writes the layout of the screens Killionaire adds to into the BepInEx log.
 
