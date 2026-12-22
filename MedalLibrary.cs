@@ -6,7 +6,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Killionaire;
 
@@ -15,13 +14,6 @@ internal static class MedalLibrary
 {
     // Badges ship at 1000px, which costs ~4MB of VRAM each. They are drawn at ~100px, so this is plenty
     private const int BadgeTextureSize = 256;
-
-    private static readonly (string Extension, AudioType Type)[] VoiceFormats =
-    {
-        (".wav", AudioType.WAV),
-        (".ogg", AudioType.OGGVORBIS),
-        (".mp3", AudioType.MPEG),
-    };
 
     private static readonly Dictionary<string, Texture2D> Badges = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, AudioClip> Voices = new(StringComparer.OrdinalIgnoreCase);
@@ -139,7 +131,11 @@ internal static class MedalLibrary
 
         if (Directory.Exists(voiceFolder))
         {
-            yield return LoadClips(voiceFolder, clip => Voices[clip.name] = clip);
+            IEnumerator voices = LoadClips(voiceFolder, clip => Voices[clip.name] = clip);
+            while (voices.MoveNext())
+            {
+                yield return voices.Current;
+            }
             Plugin.Log.LogInfo($"Loaded {Voices.Count} voice line(s) from {voiceFolder}");
         }
         else
@@ -149,7 +145,11 @@ internal static class MedalLibrary
 
         if (Directory.Exists(sfxFolder))
         {
-            yield return LoadClips(sfxFolder, Stings.Add);
+            IEnumerator stings = LoadClips(sfxFolder, Stings.Add);
+            while (stings.MoveNext())
+            {
+                yield return stings.Current;
+            }
             Plugin.Log.LogInfo($"Loaded {Stings.Count} medal sound(s) from {sfxFolder}");
         }
     }
@@ -162,48 +162,44 @@ internal static class MedalLibrary
         }
     }
 
+    // One file per frame, as decoding them all at once would hitch
     private static IEnumerator LoadClips(string folder, Action<AudioClip> add)
     {
         foreach (string path in Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories))
         {
-            string extension = Path.GetExtension(path);
-            AudioType? type = null;
-            foreach ((string ext, AudioType audioType) in VoiceFormats)
+            string extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension is ".ogg" or ".mp3")
             {
-                if (string.Equals(ext, extension, StringComparison.OrdinalIgnoreCase))
-                {
-                    type = audioType;
-                }
+                Plugin.Log.LogWarning($"Skipped {path}: on SPT 5.0 sounds have to be .wav");
+                continue;
             }
-            if (type == null)
+            if (extension != ".wav")
             {
                 continue;
             }
 
-            using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(FileUri(path), type.Value);
-            ((DownloadHandlerAudioClip)request.downloadHandler).compressed = false; // Short clips: decoded up front so they play without delay
-            yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success)
+            try
             {
-                Plugin.Log.LogError($"Could not load sound {path}: {request.error}");
-                continue;
+                add(LoadClip(path));
             }
-
-            AudioClip clip = DownloadHandlerAudioClip.GetContent(request);
-            clip.name = Path.GetFileNameWithoutExtension(path);
-            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            add(clip);
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Could not load sound {path}: {e.Message}");
+            }
+            yield return null;
         }
     }
 
-    // Escapes every part of the path itself, so a file named with '#' or '%' isn't read as a URL fragment or escape
-    private static string FileUri(string path)
+    private static AudioClip LoadClip(string path)
     {
-        string[] parts = Path.GetFullPath(path).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        for (int i = 1; i < parts.Length; i++)
+        WavFile wav = WavFile.Read(File.ReadAllBytes(path));
+        AudioClip clip = AudioClip.Create(Path.GetFileNameWithoutExtension(path), wav.Samples.Length / wav.Channels, wav.Channels, wav.Frequency, false);
+        clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        if (!clip.SetData(wav.Samples, 0))
         {
-            parts[i] = Uri.EscapeDataString(parts[i]);
+            UnityEngine.Object.Destroy(clip);
+            throw new InvalidDataException("Unity didn't take the samples");
         }
-        return "file:///" + string.Join("/", parts);
+        return clip;
     }
 }

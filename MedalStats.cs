@@ -7,8 +7,9 @@ using System.IO;
 using System.Linq;
 using BepInEx;
 using EFT;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using UnityEngine;
 
 namespace Killionaire;
@@ -23,6 +24,17 @@ internal static class MedalStats
     private const int RaidLogLimit = 500; // Oldest raids drop off the log; the totals still count them
 
     private static readonly string FilePath = Path.Combine(BepInEx.Paths.ConfigPath, "Killionaire.stats.json");
+
+    // As forgiving about hand edits as the Newtonsoft reader 0.1 and 0.2 used, whose files this reads
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // Nicknames stay readable
+    };
 
     private static StatsFile _file;
     private static string _profileId;
@@ -182,7 +194,7 @@ internal static class MedalStats
         {
             try
             {
-                _file = JsonConvert.DeserializeObject<StatsFile>(File.ReadAllText(FilePath));
+                _file = JsonSerializer.Deserialize<StatsFile>(File.ReadAllText(FilePath), JsonOptions);
             }
             catch (Exception e)
             {
@@ -232,7 +244,7 @@ internal static class MedalStats
         {
             _file.Schema = Schema;
             string temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonConvert.SerializeObject(_file, Formatting.Indented));
+            File.WriteAllText(temp, JsonSerializer.Serialize(_file, JsonOptions));
             if (File.Exists(FilePath))
             {
                 File.Replace(temp, FilePath, null);
@@ -250,39 +262,39 @@ internal static class MedalStats
 
     internal class StatsFile
     {
-        [JsonProperty("schema")] public int Schema = 1;
-        [JsonProperty("profiles")] public Dictionary<string, ProfileStats> Profiles = new();
-        [JsonExtensionData] public IDictionary<string, JToken> Unknown; // Kept so fields from other versions survive a save
-        [JsonIgnore] public bool ReadOnly;
+        [JsonPropertyName("schema")] public int Schema { get; set; } = 1;
+        [JsonPropertyName("profiles")] public Dictionary<string, ProfileStats> Profiles { get; set; } = new();
+        [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; } // Kept so fields from other versions survive a save
+        [JsonIgnore] public bool ReadOnly { get; set; }
     }
 
     internal class ProfileStats
     {
-        [JsonProperty("nickname")] public string Nickname;
-        [JsonProperty("raids")] public int Raids;
-        [JsonProperty("kills")] public int Kills;
-        [JsonProperty("bestRaidKills")] public int BestRaidKills;
-        [JsonProperty("bestMultiKill")] public int BestMultiKill; // Longest chain of kills, 2 = Double Kill
-        [JsonProperty("firstRaid")] public DateTime FirstRaid;
-        [JsonProperty("lastRaid")] public DateTime LastRaid;
+        [JsonPropertyName("nickname")] public string Nickname { get; set; }
+        [JsonPropertyName("raids")] public int Raids { get; set; }
+        [JsonPropertyName("kills")] public int Kills { get; set; }
+        [JsonPropertyName("bestRaidKills")] public int BestRaidKills { get; set; }
+        [JsonPropertyName("bestMultiKill")] public int BestMultiKill { get; set; } // Longest chain of kills, 2 = Double Kill
+        [JsonPropertyName("firstRaid")] public DateTime FirstRaid { get; set; }
+        [JsonPropertyName("lastRaid")] public DateTime LastRaid { get; set; }
         // Keyed by the medal's badge name (Medals.cs), which must therefore never be renamed
-        [JsonProperty("medals")] public Dictionary<string, int> Medals = new();
+        [JsonPropertyName("medals")] public Dictionary<string, int> Medals { get; set; } = new();
         // Added in 0.2, oldest first; raids before that are only in the totals above
-        [JsonProperty("raidLog")] public List<RaidRecord> RaidLog = new();
-        [JsonExtensionData] public IDictionary<string, JToken> Unknown;
+        [JsonPropertyName("raidLog")] public List<RaidRecord> RaidLog { get; set; } = new();
+        [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 
     internal class RaidRecord
     {
-        [JsonProperty("time")] public DateTime Time; // UTC, when the raid ended
-        [JsonProperty("location")] public string Location; // The game's location id, such as bigmap
-        [JsonProperty("side")] public string Side; // pmc or scav
-        [JsonProperty("result")] public string Result; // The game's ExitStatus name
-        [JsonProperty("seconds")] public int Seconds;
-        [JsonProperty("kills")] public int Kills;
-        [JsonProperty("bestMultiKill")] public int BestMultiKill;
-        [JsonProperty("medals")] public Dictionary<string, int> Medals = new();
-        [JsonExtensionData] public IDictionary<string, JToken> Unknown;
+        [JsonPropertyName("time")] public DateTime Time { get; set; } // UTC, when the raid ended
+        [JsonPropertyName("location")] public string Location { get; set; } // The game's location id, such as bigmap
+        [JsonPropertyName("side")] public string Side { get; set; } // pmc or scav
+        [JsonPropertyName("result")] public string Result { get; set; } // The game's ExitStatus name
+        [JsonPropertyName("seconds")] public int Seconds { get; set; }
+        [JsonPropertyName("kills")] public int Kills { get; set; }
+        [JsonPropertyName("bestMultiKill")] public int BestMultiKill { get; set; }
+        [JsonPropertyName("medals")] public Dictionary<string, int> Medals { get; set; } = new();
+        [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 }
 

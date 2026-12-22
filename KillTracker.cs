@@ -7,7 +7,7 @@ using EFT;
 using EFT.Ballistics;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
-using SPT.Reflection.Utils;
+using SPTushonka.Reflection.Utils;
 using UnityEngine;
 
 namespace Killionaire;
@@ -143,7 +143,7 @@ internal static class KillTracker
         if (diff < 0f && !_tookDamage)
         {
             _tookDamage = true;
-            Plugin.Log.LogInfo($"First damage taken this raid: {-diff:F1} to {bodyPart} from {damageInfo.DamageType}. No Perfection this raid");
+            Plugin.Log.LogInfo($"First damage taken this raid: {-diff:F1} to {bodyPart} from {damageInfo?.DamageType}. No Perfection this raid");
         }
     }
 
@@ -190,7 +190,7 @@ internal static class KillTracker
         MedalStats.Kill(_chain);
         string since = float.IsInfinity(gap) ? "first kill" : $"{gap:F1}s after the last, chain {_chain}";
         float distance = Vector3.Distance(_player.Position, victim.Position);
-        Plugin.Log.LogInfo($"Kill #{_kills}: {role} {victim.Profile.Nickname}, {lethalDamageType}, weapon class {(damageInfo.Weapon as Weapon)?.WeapClass ?? "none"}, {distance:F0} m, {since}");
+        Plugin.Log.LogInfo($"Kill #{_kills}: {role} {victim.Profile.Nickname}, {lethalDamageType}, weapon class {(damageInfo?.Weapon as Weapon)?.WeapClass ?? "none"}, {distance:F0} m, {since}");
         if (_chain >= 2)
         {
             Award(Medals.MultiKills[Mathf.Min(_chain - 2, Medals.MultiKills.Length - 1)]);
@@ -203,7 +203,7 @@ internal static class KillTracker
         }
 
         // How it was done
-        string weaponClass = (damageInfo.Weapon as Weapon)?.WeapClass;
+        string weaponClass = (damageInfo?.Weapon as Weapon)?.WeapClass;
         if (lethalDamageType == EDamageType.Melee)
         {
             Award(IsBehind(victim) ? Medals.Assassin : Medals.BeatDown);
@@ -316,7 +316,12 @@ internal static class KillTracker
         {
             return true;
         }
-        return WildSpawnTypeExtension._spawnTypeSettings.TryGetValue(role, out WildSpawnTypeSettings settings) && settings.CountAsBossForStatistics == true;
+        if (!WildSpawnTypeExtension._spawnTypeSettings.TryGetValue(role, out WildSpawnTypeSettings settings))
+        {
+            return false;
+        }
+        Il2CppSystem.Nullable<bool> counts = settings.CountAsBossForStatistics;
+        return counts != null && counts.HasValue && counts.Value;
     }
 
     private static bool IsBehind(Player victim)

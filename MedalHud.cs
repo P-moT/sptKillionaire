@@ -1,6 +1,7 @@
 // Killionaire - Copyright (C) 2026 P_moT
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -72,6 +73,10 @@ internal class MedalHud : MonoBehaviour
         internal float Y = float.NaN;
     }
 
+    public MedalHud(IntPtr pointer) : base(pointer)
+    {
+    }
+
     private void OnDestroy()
     {
         if (_instance == this)
@@ -91,8 +96,7 @@ internal class MedalHud : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 1f;
 
-        _root = new GameObject("Medals", typeof(RectTransform)).GetComponent<RectTransform>();
-        _root.SetParent(transform, false);
+        _root = UiKit.Rect("Medals", transform);
         _root.pivot = new Vector2(0.5f, 0.5f);
         _root.sizeDelta = Vector2.zero;
 
@@ -173,7 +177,7 @@ internal class MedalHud : MonoBehaviour
         text.fontSize = Plugin.TextSize.Value;
         text.fontStyle = FontStyles.Bold;
         text.alignment = TextAlignmentOptions.Center;
-        text.enableWordWrapping = false;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
         text.overflowMode = TextOverflowModes.Overflow;
         text.raycastTarget = false;
         text.color = Color.white;
@@ -184,8 +188,7 @@ internal class MedalHud : MonoBehaviour
 
     private RectTransform NewChild(string name)
     {
-        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        rect.SetParent(_root, false);
+        RectTransform rect = UiKit.Rect(name, _root);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
         return rect;
     }
@@ -236,6 +239,17 @@ internal class MedalHud : MonoBehaviour
 
     private void Update()
     {
+        UpdateVoice();
+    }
+
+    // After every Update, so a medal awarded this frame is in place before it's first drawn
+    private void LateUpdate()
+    {
+        if (_badges.Count == 0 && _texts.Count == 0)
+        {
+            return; // Every Unity call crosses into native code on IL2CPP, so an empty HUD makes none
+        }
+
         _root.anchorMin = _root.anchorMax = new Vector2(0.5f, 1f - Plugin.VerticalPosition.Value / 100f);
         _root.anchoredPosition = new Vector2(Plugin.HorizontalOffset.Value, 0f);
         float size = Plugin.BadgeSize.Value;
@@ -260,8 +274,6 @@ internal class MedalHud : MonoBehaviour
             text.Y = float.IsNaN(text.Y) ? y : Mathf.Lerp(text.Y, y, sharpness);
             LayoutText(text);
         }
-
-        UpdateVoice();
     }
 
     private static void Expire(List<Shown> list)

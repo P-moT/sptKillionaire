@@ -9,7 +9,7 @@ using EFT.InputSystem;
 using EFT.UI;
 using EFT.UI.SessionEnd;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Killionaire;
 
@@ -47,7 +47,7 @@ public class RaidStartPatch : ModulePatch
     {
         KillTracker.BeginRaid(__instance);
         _ = MedalHud.Instance; // Built now rather than on the first kill, and after the game's startup cleanup
-        Plugin.Instance.StartCoroutine(MedalLibrary.LoadAudio(Plugin.VoiceFolder, Plugin.SfxFolder));
+        Plugin.Runner.StartCoroutine(MedalLibrary.LoadAudio(Plugin.VoiceFolder, Plugin.SfxFolder));
     }
 }
 
@@ -142,8 +142,7 @@ public class CharacterScreenShowPatch : ModulePatch
     {
         try
         {
-            // The screen's controller is a protected field; in a raid it says so
-            var controller = Traverse.Create(__instance).Field("ScreenController").GetValue<InventoryScreen.InventoryScreenController>();
+            InventoryScreen.InventoryScreenController controller = __instance.ScreenController; // In a raid it says so
             if (controller == null)
             {
                 Plugin.Log.LogWarning("Could not tell whether the character screen is in a raid, assuming not");
@@ -179,17 +178,12 @@ public class CharacterScreenClosePatch : ModulePatch
 }
 
 // The kill list's BACK, which on the report goes back to the list rather than leaving it. The handler is the game's own
-// click lambda, named by SPT's remap
+// click lambda: Awake hooks up NEXT first and BACK second
 public class KillListBackPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        MethodBase method = AccessTools.Method(typeof(SessionResultKillList), "CG_Awake1");
-        if (method == null)
-        {
-            Plugin.Log.LogWarning("The kill list's BACK handler wasn't found, so BACK on the after-action report goes to the previous screen");
-        }
-        return method;
+        return AccessTools.Method(typeof(SessionResultKillList), nameof(SessionResultKillList._Awake_b__6_1));
     }
 
     [PatchPrefix]

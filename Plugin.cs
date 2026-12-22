@@ -1,19 +1,24 @@
 // Killionaire - Copyright (C) 2026 P_moT
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
+using SPTushonka.Reflection.Patching;
+using UnityEngine;
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
 
 namespace Killionaire;
 
-[BepInPlugin("com.pmot.killionaire", "Killionaire", "0.2.0")]
-[BepInDependency("com.SPT.core", "4.1.0")]
-public class Plugin : BaseUnityPlugin
+[BepInPlugin("com.pmot.killionaire", "Killionaire", "1.0.0")]
+[BepInDependency("com.sptushonka.core", "5.0.0")]
+public class Plugin : BasePlugin
 {
-    internal static Plugin Instance;
-    internal static ManualLogSource Log;
+    internal static PluginRunner Runner;
+    internal static new ManualLogSource Log;
     internal static string BadgeFolder;
     internal static string VoiceFolder;
     internal static string SfxFolder;
@@ -36,13 +41,10 @@ public class Plugin : BaseUnityPlugin
     internal static ConfigEntry<bool> CareerTabEnabled;
     internal static ConfigEntry<bool> LogUiLayout;
 
-    private int _previewIndex;
-
-    private void Awake()
+    public override void Load()
     {
-        Instance = this;
-        Log = Logger;
-        string folder = Path.GetDirectoryName(Info.Location);
+        Log = base.Log;
+        string folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
         BadgeFolder = Path.Combine(folder, "badges");
         VoiceFolder = Path.Combine(folder, "voice");
         SfxFolder = Path.Combine(folder, "sfx");
@@ -62,12 +64,12 @@ public class Plugin : BaseUnityPlugin
         TextSize = Config.Bind("3. Text", "Size", 40f,
             new ConfigDescription("Size of the medal names, in pixels at 1080p. Applies to the next medal", new AcceptableValueRange<float>(16f, 120f)));
         VoiceEnabled = Config.Bind("4. Announcer", "Enabled", true, "Read medals out loud. Applies immediately");
-        VoiceVolume = Config.Bind("4. Announcer", "Volume", 0.8f,
+        VoiceVolume = Config.Bind("4. Announcer", "Volume", 0.5f,
             new ConfigDescription("Announcer volume. Applies immediately", new AcceptableValueRange<float>(0f, 1f)));
         AnnouncerPack = Config.Bind("4. Announcer", "VoicePack", VoicePack.Halo,
             "Which announcer reads the medals. Medals the Unreal pack has no line for are silent with it. Applies immediately");
         SfxEnabled = Config.Bind("4. Announcer", "SoundEnabled", true, "Play the medal sound effect with every medal, voiced or not. Applies immediately");
-        SfxVolume = Config.Bind("4. Announcer", "SoundVolume", 0.6f,
+        SfxVolume = Config.Bind("4. Announcer", "SoundVolume", 0.5f,
             new ConfigDescription("Medal sound effect volume. Applies immediately", new AcceptableValueRange<float>(0f, 1f)));
         PreviewKey = Config.Bind("5. Testing", "PreviewKey", KeyboardShortcut.Empty,
             "Shows the next multi-kill medal, for placing the row without killing anything. Voice lines play once a raid has loaded");
@@ -76,32 +78,49 @@ public class Plugin : BaseUnityPlugin
         ReportEnabled = Config.Bind("6. Career", "AfterActionReport", true,
             "After a raid that earned medals, show them on a screen of their own between the kill list and the statistics. Applies to the next raid");
         CareerTabEnabled = Config.Bind("6. Career", "MedalsTab", true,
-            "Add a MEDALS tab to the character screen with every medal you've earned and a log of past raids. Applies the next time the character screen opens");
+            "Add a MEDALS tab below the character screen's Overall tab, with every medal you've earned and a log of past raids. Applies the next time the character screen opens");
 
-        StartCoroutine(MedalLibrary.LoadBadges(BadgeFolder));
+        Runner = AddComponent<PluginRunner>();
+        Runner.StartCoroutine(MedalLibrary.LoadBadges(BadgeFolder));
 
-        new KillPatch().Enable();
-        new RaidStartPatch().Enable();
-        new RaidEndPatch().Enable();
-        new AfterActionReportPatch().Enable();
-        new KillListShowPatch().Enable();
-        new KillListEscapePatch().Enable();
+        Enable(new KillPatch(), "no medals will be awarded");
+        Enable(new RaidStartPatch(), "no medals will be awarded");
+        Enable(new RaidEndPatch(), "raids won't be recorded");
+        Enable(new AfterActionReportPatch(), "there's no after-action report");
+        Enable(new KillListShowPatch(), "the after-action report may stay up when going back to the kill list");
+        Enable(new KillListEscapePatch(), "Escape on the after-action report leaves the kill list");
+        Enable(new KillListBackPatch(), "BACK on the after-action report goes to the previous screen");
+        Enable(new CharacterScreenShowPatch(), "there's no MEDALS tab");
+        Enable(new CharacterScreenClosePatch(), "the character screen may reopen on the wrong tab");
+    }
+
+    // One at a time, so a method a game update moved costs its own feature and not the rest
+    private static void Enable(ModulePatch patch, string otherwise)
+    {
         try
         {
-            new KillListBackPatch().Enable();
+            patch.Enable();
         }
-        catch (System.Exception e)
+        catch (Exception e)
         {
-            Log.LogWarning($"BACK on the after-action report will go to the previous screen: {e.Message}");
+            Log.LogError($"{patch.GetType().Name} failed, so {otherwise}: {e}");
         }
-        new CharacterScreenShowPatch().Enable();
-        new CharacterScreenClosePatch().Enable();
+    }
+}
+
+// The plugin itself isn't a Unity component on BepInEx 6, so its per-frame work and coroutines run here
+public class PluginRunner : MonoBehaviour
+{
+    private int _previewIndex;
+
+    public PluginRunner(IntPtr pointer) : base(pointer)
+    {
     }
 
     private void Update()
     {
         KillTracker.Tick();
-        if (PreviewKey.Value.IsDown())
+        if (Plugin.PreviewKey.Value.IsDown())
         {
             MedalHud.Instance.Award(Medals.MultiKills[_previewIndex]);
             _previewIndex = (_previewIndex + 1) % Medals.MultiKills.Length;

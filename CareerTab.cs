@@ -5,10 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading.Tasks;
 using EFT;
 using EFT.UI;
-using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,14 +15,17 @@ using UnityEngine.UI;
 namespace Killionaire;
 
 // A MEDALS tab at the end of the character screen's tabs: every medal ever earned, and a log of past raids.
+// The game's nine tabs fill the row, so this one hangs below Overall, and shows only while Overall or it is open.
 // The tab is a copy of the Achievements tab so it looks and behaves like the game's own. The game keys its tabs by an
 // enum this can't extend, so the copy is spliced into the screen's tab group each time the screen opens, and taken back
 // out before the game works out which tab to reopen on
 internal static class CareerTab
 {
     private const string Label = "MEDALS";
+    private const float OutlineInset = 2f; // Keeps the fill under the outline rather than showing around it
+    private const float TaperWidth = 40f; // At least the 33 the outline tapers over
+    private const float FillHeight = 31f; // Just under the pattern's 32, so a second tile never starts
 
-    private static readonly AccessTools.FieldRef<InventoryScreen, TabGroup> TabsOf = AccessTools.FieldRefAccess<InventoryScreen, TabGroup>("_tabs");
     private static bool _dumped;
 
     // After the character screen has built its tab group for this opening
@@ -42,7 +44,7 @@ internal static class CareerTab
             return;
         }
 
-        TabGroup group = TabsOf(screen);
+        TabGroup group = screen._tabs;
         if (group?._tabs == null || session == null)
         {
             return;
@@ -54,16 +56,18 @@ internal static class CareerTab
         }
 
         state.Tab.gameObject.SetActive(true);
-        state.Tab.Init(new CareerController(state.Page, () => ProfileIds(session)));
+        state.Page.ProfileIds = () => ProfileIds(session);
+        state.Tab.Init(state.Page);
         state.Tab.UpdateVisual(false);
-        // Last, as it's the furthest right: the group stacks its tabs so each one sits behind the one to its left
         group._tabs = group._tabs.Append(state.Tab).ToArray();
-        state.Tab.OnSelectionChanged += group.SelectionChangedHandler;
+        state.SelectionChanged = group.SelectionChangedHandler;
+        state.Tab.OnSelectionChanged += state.SelectionChanged;
         state.Group = group;
+        state.Refresh();
     }
 
     // Before the character screen closes. The game remembers the open tab by its position among its own tabs, which
-    // this one would throw off, so it's taken out of the group first; if it was the open tab, the screen reopens on Gear
+    // this one would throw off, so it's taken out of the group first; if it was the open tab, the screen reopens on Overall
     internal static void BeforeClose(InventoryScreen screen)
     {
         CareerTabState state = screen != null ? screen.GetComponent<CareerTabState>() : null;
@@ -78,7 +82,7 @@ internal static class CareerTab
         {
             state.Page.Hide();
             state.Tab.UpdateVisual(false);
-            group._selectedTab = group._initialTab;
+            group._selectedTab = state.Overall;
         }
     }
 
@@ -101,9 +105,9 @@ internal static class CareerTab
     private static CareerTabState Create(InventoryScreen screen)
     {
         if (screen._tabDictionary == null || !screen._tabDictionary.TryGetValue(EInventoryTab.Achievements, out Tab achievements) || achievements == null
-            || screen._achievementsScreen == null)
+            || screen._achievementsScreen == null || !screen._tabDictionary.TryGetValue(EInventoryTab.Overall, out Tab overall) || overall == null)
         {
-            Plugin.Log.LogWarning("The character screen has no Achievements tab to copy, so there's no MEDALS tab");
+            Plugin.Log.LogWarning("The character screen has no Overall or Achievements tab, so there's no MEDALS tab");
             return null;
         }
 
@@ -114,7 +118,6 @@ internal static class CareerTab
         }
 
         Tab tab = CopyTab(achievements);
-        PlaceTab(tab);
 
         // The page takes the same place as the Achievements page and is drawn right after it
         RectTransform reference = screen._achievementsScreen.RectTransform;
@@ -131,7 +134,7 @@ internal static class CareerTab
 
         var state = screen.gameObject.AddComponent<CareerTabState>();
         state.Tab = tab;
-        state.Achievements = achievements;
+        state.Overall = overall;
         state.Page = page;
         return state;
     }
@@ -149,9 +152,19 @@ internal static class CareerTab
             {
                 UnityEngine.Object.DestroyImmediate(localized);
             }
+            // The row sizes and spaces every tab that has one of these, and this tab isn't in the row
+            if (tab.GetComponent<TabElement>() is { } element)
+            {
+                UnityEngine.Object.DestroyImmediate(element);
+            }
+            tab.transform.Find("Shadow")?.gameObject.SetActive(false); // Falls on the next tab along, and there isn't one
             foreach (TMP_Text text in tab.GetComponentsInChildren<TMP_Text>(true))
             {
                 text.text = Label;
+            }
+            foreach (string look in new[] { "Normal/Background", "Normal/Hover", "Selected/Background" })
+            {
+                SquareOff(tab.transform.Find(look));
             }
             tab.transform.SetParent(original.transform.parent, false);
             tab.transform.SetSiblingIndex(original.transform.GetSiblingIndex() + 1);
@@ -163,68 +176,99 @@ internal static class CareerTab
         }
     }
 
-    // One step past the last tab in the row, hidden ones included: Prestige is switched on and off after this runs
-    private static void PlaceTab(Tab tab)
+    // The game's tabs taper on the right to meet the next one in the row. Below Overall there isn't a next one, so this
+    // makes the tab a rectangle out of the same sprites: a fill pattern cut to shape by a mask, with an outline on top
+    private static void SquareOff(Transform look)
     {
-        List<RectTransform> others = RowTabs(tab.transform.parent, tab).Select(other => (RectTransform)other.transform).ToList();
-        if (others.Count == 0)
+        Transform mask = look?.Find("FillingMask");
+        Transform outline = look?.Find("Outline");
+        Image cut = mask?.GetComponent<Image>();
+        Image fill = mask?.Find("Filling")?.GetComponent<Image>();
+        if (outline == null || cut == null || fill == null)
         {
+            Plugin.Log.LogWarning("The game's tabs are built differently now, so the MEDALS tab keeps their tapered edge");
             return;
         }
-        float step = others.Zip(others.Skip(1), (a, b) => b.anchoredPosition.x - a.anchoredPosition.x)
-            .Where(gap => gap > 1f)
-            .DefaultIfEmpty(others[0].rect.width)
-            .Min();
-        var rect = (RectTransform)tab.transform;
-        rect.anchoredPosition = others[others.Count - 1].anchoredPosition + new Vector2(step, 0f);
+
+        cut.sprite = null; // A plain rectangle
+        cut.rectTransform.Stretch(OutlineInset, OutlineInset, OutlineInset, OutlineInset);
+        fill.rectTransform.Stretch(-OutlineInset, -OutlineInset, -OutlineInset, -OutlineInset);
+        fill.pixelsPerUnitMultiplier = FillHeight / CareerTabState.TabHeight; // One tile high, so its shading isn't cut off
+
+        // The outline's left half is square, so it's used for both halves, mirrored on the right. Each copy runs past the
+        // middle, where its half cuts the tapered end off
+        RectTransform right = OutlineHalf(look, "Outline right", 0.5f);
+        Transform mirrored = UnityEngine.Object.Instantiate(outline.gameObject, right, false).transform;
+        ((RectTransform)mirrored).Stretch(-TaperWidth, 0f, 0f, 0f);
+        mirrored.localScale = new Vector3(-1f, 1f, 1f);
+
+        outline.SetParent(OutlineHalf(look, "Outline left", 0f), false);
+        ((RectTransform)outline).Stretch(0f, 0f, -TaperWidth, 0f);
     }
 
-    // Every tab in the row apart from this one, left to right
-    private static IEnumerable<Tab> RowTabs(Transform parent, Tab except)
+    private static RectTransform OutlineHalf(Transform look, string name, float from)
     {
-        return parent.Cast<Transform>()
-            .Select(child => child.GetComponent<Tab>())
-            .Where(other => other != null && other != except)
-            .OrderBy(other => ((RectTransform)other.transform).anchoredPosition.x);
-    }
-
-    private sealed class CareerController : ITabController
-    {
-        private readonly CareerPage _page;
-        private readonly Func<IEnumerable<string>> _profileIds;
-
-        internal CareerController(CareerPage page, Func<IEnumerable<string>> profileIds)
-        {
-            _page = page;
-            _profileIds = profileIds;
-        }
-
-        public void Show()
-        {
-            try
-            {
-                _page.Show(MedalStats.Career(_profileIds()));
-            }
-            catch (Exception e)
-            {
-                Plugin.Log.LogError($"Could not show the career page: {e}");
-            }
-        }
-
-        public Task<bool> TryHide()
-        {
-            _page.Hide();
-            return Task.FromResult(true);
-        }
+        RectTransform half = UiKit.Rect(name, look);
+        half.anchorMin = new Vector2(from, 0f);
+        half.anchorMax = new Vector2(from + 0.5f, 1f);
+        half.offsetMin = half.offsetMax = Vector2.zero;
+        half.gameObject.AddComponent<RectMask2D>();
+        return half;
     }
 }
 
 internal class CareerTabState : MonoBehaviour
 {
+    // The game's tabs are 32 high. The Overall page's level icon starts 26 below them
+    internal const float TabHeight = 26f;
+
     internal Tab Tab;
-    internal Tab Achievements;
+    internal Tab Overall;
     internal CareerPage Page;
     internal TabGroup Group; // The group it's currently spliced into, if any
+    internal Action<Tab, bool> SelectionChanged; // Kept because only the delegate that was added can be removed
+
+    public CareerTabState(IntPtr pointer) : base(pointer)
+    {
+    }
+
+    private void LateUpdate()
+    {
+        Refresh();
+    }
+
+    // Checked every frame rather than on the tabs' events, as the game also switches tabs without raising them
+    internal void Refresh()
+    {
+        if (Group == null || Tab == null || Overall == null)
+        {
+            return;
+        }
+        Tab selected = Group._selectedTab;
+        bool visible = selected == Overall || selected == Tab;
+        if (Tab.gameObject.activeSelf != visible)
+        {
+            Tab.gameObject.SetActive(visible);
+        }
+        if (!visible)
+        {
+            return;
+        }
+
+        // The game changes the width of its tabs to fit their text
+        var above = (RectTransform)Overall.transform;
+        var rect = (RectTransform)Tab.transform;
+        var size = new Vector2(above.sizeDelta.x, TabHeight);
+        Vector2 position = above.anchoredPosition - new Vector2(0f, TabHeight);
+        if (rect.sizeDelta != size)
+        {
+            rect.sizeDelta = size;
+        }
+        if (rect.anchoredPosition != position)
+        {
+            rect.anchoredPosition = position;
+        }
+    }
 
     internal void Detach()
     {
@@ -238,13 +282,14 @@ internal class CareerTabState : MonoBehaviour
         }
         if (Tab != null)
         {
-            Tab.OnSelectionChanged -= Group.SelectionChangedHandler;
+            Tab.OnSelectionChanged -= SelectionChanged;
         }
         Group = null;
     }
 }
 
-internal class CareerPage : MonoBehaviour
+// Also the tab's controller, which the game calls to show and hide the page
+internal class CareerPage : MonoBehaviour, ITabController
 {
     private const float CellWidth = 132f;
     private const float CellHeight = 168f;
@@ -256,6 +301,29 @@ internal class CareerPage : MonoBehaviour
     private RectTransform _body;
     private TextMeshProUGUI _detail;
     private string _detailIdle;
+    internal Func<IEnumerable<string>> ProfileIds;
+
+    public CareerPage(IntPtr pointer) : base(pointer)
+    {
+    }
+
+    public void Show()
+    {
+        try
+        {
+            Build(MedalStats.Career(ProfileIds()));
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogError($"Could not show the career page: {e}");
+        }
+    }
+
+    public Il2CppSystem.Threading.Tasks.Task<bool> TryHide()
+    {
+        Hide();
+        return Il2CppSystem.Threading.Tasks.Task.FromResult(true);
+    }
 
     internal void Hide()
     {
@@ -265,7 +333,7 @@ internal class CareerPage : MonoBehaviour
         }
     }
 
-    internal void Show(CareerSummary career)
+    private void Build(CareerSummary career)
     {
         gameObject.SetActive(true);
         if (_body != null)
@@ -299,7 +367,7 @@ internal class CareerPage : MonoBehaviour
         float top = 20f;
         if (Tab != null)
         {
-            var corners = new Vector3[4];
+            var corners = new Il2CppStructArray<Vector3>(4); // Not a C# array: the game would fill in a copy of it
             ((RectTransform)Tab.transform).GetWorldCorners(corners);
             float tabBottom = rect.InverseTransformPoint(corners[0]).y;
             float pageTop = rect.rect.yMax;
@@ -340,7 +408,7 @@ internal class CareerPage : MonoBehaviour
                 : "The raid log starts with Killionaire 0.2.\nEarlier raids are counted in the totals above.";
             TextMeshProUGUI note = UiKit.Label(logArea, empty, 17f, UiKit.Dim, TextAlignmentOptions.Center);
             note.rectTransform.Stretch(20f, 20f, 20f, 20f);
-            note.enableWordWrapping = true;
+            note.textWrappingMode = TextWrappingModes.Normal;
             return;
         }
 
@@ -428,7 +496,7 @@ internal class CareerPage : MonoBehaviour
 
         TextMeshProUGUI name = UiKit.Label(cell, medal.Name, 15f, earned ? UiKit.Text : UiKit.Faint, TextAlignmentOptions.Top, bold: earned);
         name.rectTransform.Top(BadgeSize + 12f, 44f, 2f, 2f);
-        name.enableWordWrapping = true;
+        name.textWrappingMode = TextWrappingModes.Normal;
 
         string text = $"<color=#{ColorUtility.ToHtmlStringRGB(UiKit.Text)}>{medal.Name}</color>   {medal.Description}   "
                       + $"<color=#{ColorUtility.ToHtmlStringRGB(earned ? UiKit.Accent : UiKit.Faint)}>{(earned ? "Earned " + Times(count) : "Not earned yet")}</color>";

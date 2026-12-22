@@ -2,7 +2,7 @@
 
 An SPT client mod that pops up arena-shooter style badges, with voiceovers, as you kill NPCs.
 
-Client only: a BepInEx plugin with no SPT server component.
+Client only: a BepInEx plugin with no SPT server component. This branch is for SPT 5.0; the SPT 4.1 version is on `main`.
 
 ## Medals
 
@@ -41,7 +41,7 @@ After a raid that earned medals, an extra screen appears between the kill list a
 
 ## MEDALS tab
 
-The character screen gets a MEDALS tab after its last tab, outside of raids. Another mod that adds a tab there can end up in the same spot. It shows your career totals, every medal in the game with how many times you've earned it (ones you haven't are shown dimmed), and a log of past raids with the medals each one earned. Point at a medal to see how it's earned. Your PMC and scav are counted together. The raid log starts with 0.2 and keeps the last 500 raids per profile (the tab shows the latest 10); raids from 0.1 are in the totals but not the log. Turn it off with `MedalsTab` in F12.
+Outside of raids, open the character screen's Overall tab and a MEDALS tab appears below it. It shows your career totals, every medal in the game with how many times you've earned it (ones you haven't are shown dimmed), and a log of past raids with the medals each one earned. Point at a medal to see how it's earned. Your PMC and scav are counted together. The raid log starts with 0.2 and keeps the last 500 raids per profile (the tab shows the latest 10); raids from 0.1 are in the totals but not the log. Turn it off with `MedalsTab` in F12.
 
 If a game update moves things around, `LogUiLayout` in F12 writes the layout of the screens Killionaire adds to into the BepInEx log.
 
@@ -62,8 +62,9 @@ BepInEx/plugins/Killionaire/
   sfx/      (medal sound effect, from assets/sfx)
 ```
 
-Only the badges and voiceovers that a medal in `Medals.cs` names are packaged, along with each one's Unreal line (`unreal_` plus the Halo file name, in any case); the build lists the files it skipped. Everything in `assets/sfx` is packaged: it plays with every medal, and with several files each medal picks one at random. `-p:IncludeAssets=false` builds a package without any of them.
-The game install it compiles against defaults to `C:\SPT\SPT 4.1.6`. Override it with `-p:SptClientPath=...`.
+Only the badges and voiceovers that a medal in `Medals.cs` names are packaged, along with each one's Unreal line (`unreal_` plus the Halo file name, in any case); the build lists the files it skipped. Everything in `assets/sfx` is packaged: it plays with every medal, and with several files each medal picks one at random. Sounds have to be `.wav`. `-p:IncludeAssets=false` builds a package without any of them.
+
+It needs the .NET 10 SDK. The game assemblies it compiles against come from SPT's NuGet feed (see `nuget.config`), so no game install is needed.
 
 ## Assets
 

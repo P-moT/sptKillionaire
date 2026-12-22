@@ -109,7 +109,7 @@ internal static class UiKit
 
     internal static RectTransform Rect(string name, Transform parent)
     {
-        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        var rect = new GameObject(name).AddComponent<RectTransform>();
         rect.SetParent(parent, false);
         rect.gameObject.layer = parent.gameObject.layer;
         return rect;
@@ -174,7 +174,7 @@ internal static class UiKit
         label.fontSize = size;
         label.color = color;
         label.alignment = align;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Ellipsis;
         label.raycastTarget = false;
         return label;
@@ -293,10 +293,18 @@ internal static class UiKit
         ["Interchange"] = "Interchange",
         ["RezervBase"] = "Reserve",
         ["laboratory"] = "The Lab",
+        ["laboratory_dark"] = "The Lab",
+        ["laboratory_event"] = "Infected Lab",
+        ["factory_event"] = "Infected Factory",
         ["Lighthouse"] = "Lighthouse",
         ["TarkovStreets"] = "Streets of Tarkov",
         ["Sandbox"] = "Ground Zero",
         ["Sandbox_high"] = "Ground Zero",
+        ["Sandbox_start"] = "Ground Zero",
+        ["Icebreaker"] = "Icebreaker",
+        ["Terminal"] = "Terminal",
+        ["Terminal_ui"] = "Terminal",
+        ["Lighthouse2"] = "Lighthouse",
         ["Labyrinth"] = "The Labyrinth",
     };
 
@@ -366,9 +374,9 @@ internal static class UiKit
             }
         }
         text.Append('\n');
-        foreach (Transform child in node)
+        for (int i = 0; i < node.childCount; i++)
         {
-            DumpInto(text, child, depth + 1);
+            DumpInto(text, node.GetChild(i), depth + 1);
         }
     }
 }
@@ -377,6 +385,10 @@ internal static class UiKit
 internal class HoverRelay : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     internal Action<bool> Hovered;
+
+    public HoverRelay(IntPtr pointer) : base(pointer)
+    {
+    }
 
     public void OnPointerEnter(PointerEventData eventData)
     {
@@ -398,6 +410,10 @@ internal class PopIn : MonoBehaviour
     internal float Delay;
     private CanvasGroup _group;
     private float _start;
+
+    public PopIn(IntPtr pointer) : base(pointer)
+    {
+    }
 
     private void OnEnable()
     {

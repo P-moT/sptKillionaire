@@ -164,9 +164,9 @@ internal static class AfterActionReport
         {
             GameObject copy = UnityEngine.Object.Instantiate(original, holder.transform, false);
             copy.name = name;
-            foreach (Transform child in copy.transform.Cast<Transform>().ToList())
+            for (int i = copy.transform.childCount - 1; i >= 0; i--)
             {
-                UnityEngine.Object.DestroyImmediate(child.gameObject);
+                UnityEngine.Object.DestroyImmediate(copy.transform.GetChild(i).gameObject);
             }
             foreach (Component component in copy.GetComponents<Component>())
             {
@@ -215,6 +215,10 @@ internal static class AfterActionReport
         internal GameObject Caption;
         private RectTransform _body;
         private TextMeshProUGUI _detail;
+
+        public ReportView(IntPtr pointer) : base(pointer)
+        {
+        }
 
         internal void Swap()
         {
@@ -371,7 +375,7 @@ internal static class AfterActionReport
 
             TextMeshProUGUI name = UiKit.Label(cell, entry.Medal.Name, 17f, UiKit.Text, TextAlignmentOptions.Top, bold: true);
             name.rectTransform.Top(BadgeSize + 16f, 44f, 4f, 4f);
-            name.enableWordWrapping = true;
+            name.textWrappingMode = TextWrappingModes.Normal;
 
             if (entry.FirstEver)
             {
