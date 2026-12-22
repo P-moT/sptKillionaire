@@ -2,7 +2,7 @@
 
 An SPT client mod that pops up arena-shooter style badges, with voiceovers, as you kill NPCs.
 
-Client only: a BepInEx plugin with no SPT server component. This branch is for SPT 5.0; the SPT 4.1 version is on `main`.
+Client only: a BepInEx plugin with no SPT server component. This branch is for SPT 5.0; the SPT 4.1 version is on `4.1`.
 
 ## Medals
 
